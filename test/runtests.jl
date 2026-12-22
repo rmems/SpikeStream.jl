@@ -2039,3 +2039,61 @@ Base.BigFloat(t::CmpTick) = BigFloat(t.value)
     end
 
 end
+
+include(joinpath(@__DIR__, "..", "examples", "replay_diagnostics.jl"))
+
+@testset "Replay diagnostics example" begin
+    events = [
+        (t_ns = 20_000_000, unit_id = 11),
+        (t_ns = 0, unit_id = 11),
+        (t_ns = 10_000_000, unit_id = 11),
+        (t_ns = 1_000_000, unit_id = 42),
+    ]
+    episode = (
+        version = 1,
+        duration_ns = 1_000_000_000,
+        unit_ids = [11, 42, 80, 100],
+        observed_unit_ids = [80, 42, 11],
+        events = events,
+    )
+    result = replay_diagnostics(episode)
+    @test result.missing_units == [100]
+    @test !haskey(result.units, 100)
+    @test result.units[80].density == 0
+    @test result.units[11].density == 3
+    @test result.units[11].isi_mean ≈ 0.01
+    @test result.units[11].burst_count == 1
+    @test result.population.total_spike_count == 4
+    @test result.population.active_fraction ≈ 2 / 3
+    @test result.synchrony ≈ 1 / 6
+    reordered = replay_diagnostics(merge(episode, (events = reverse(events),)))
+    @test reordered.units == result.units
+    @test reordered.synchrony == result.synchrony
+
+    last_tick = 2^52
+    holdout = merge(
+        episode,
+        (
+            duration_ns = last_tick,
+            events = [
+                (t_ns = last_tick - 1, unit_id = 11),
+                (t_ns = last_tick, unit_id = 42),
+            ],
+        ),
+    )
+    holdout_result = replay_diagnostics(holdout; tolerance = 0.0)
+    @test holdout_result.population.total_spike_count == 2
+    @test holdout_result.synchrony == 0.0
+    @test replay_diagnostics(holdout; tolerance = 2e-9).synchrony ≈ 1 / 3
+
+    weighted = merge(episode, (events = [(t_ns = 0, unit_id = 11, weight = 0.5)],))
+    @test_throws ArgumentError replay_diagnostics(weighted)
+    @test replay_diagnostics(weighted; count_only = true).units[11].count == 1
+    @test_throws ArgumentError replay_diagnostics(merge(episode, (version = 2,)))
+    @test_throws ArgumentError replay_diagnostics(
+        merge(episode, (events = [(t_ns = 0, unit_id = 100)],)),
+    )
+    @test_throws ArgumentError replay_diagnostics(
+        merge(episode, (events = [(t_ns = 1_000_000_001, unit_id = 11)],)),
+    )
+end
