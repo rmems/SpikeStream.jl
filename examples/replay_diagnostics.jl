@@ -2,6 +2,21 @@
 
 using SpikeStream
 
+function _replay_float_tolerance_ns(tolerance::AbstractFloat, duration_ns::Integer)
+    iszero(tolerance) && return 0
+    exponent_parts = split(string(tolerance), 'e')
+    decimal_parts = split(first(exponent_parts), '.')
+    exponent = length(exponent_parts) == 2 ? parse(Int, last(exponent_parts)) : 0
+    fractional_digits = length(decimal_parts) == 2 ? length(last(decimal_parts)) : 0
+    digits = join(decimal_parts)
+    power = exponent - fractional_digits + 9
+    power <= -length(digits) && return 0
+    power >= 16 && return Int64(duration_ns)
+    significand = parse(BigInt, digits)
+    ticks = power >= 0 ? significand * big(10)^power : significand ÷ big(10)^(-power)
+    return Int64(min(ticks, duration_ns))
+end
+
 """
     replay_diagnostics(episode; count_only=false, tolerance=0.005)
 
@@ -24,13 +39,12 @@ function replay_diagnostics(episode; count_only::Bool = false, tolerance::Real =
         throw(ArgumentError("tolerance must be finite and nonnegative"))
 
     ns_per_second = 1_000_000_000
-    tolerance_seconds = big(tolerance)
-    if tolerance isa AbstractFloat
-        # Recover simple decimal boundaries within half a floating-point step.
-        tolerance_seconds =
-            rationalize(BigInt, tolerance_seconds; tol = BigFloat(eps(tolerance)) / 2)
+    # Julia prints floats as round-trippable decimals. Scale that spelling exactly.
+    tolerance_ns = if tolerance isa AbstractFloat
+        _replay_float_tolerance_ns(tolerance, duration_ns)
+    else
+        floor(Int64, min(big(tolerance) * ns_per_second, duration_ns))
     end
-    tolerance_ns = floor(Int64, min(tolerance_seconds * ns_per_second, duration_ns))
     expected = Set(episode.unit_ids)
     observed = Set(episode.observed_unit_ids)
     issubset(observed, expected) || throw(ArgumentError("unknown observed unit"))
