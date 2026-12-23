@@ -2097,3 +2097,42 @@ include(joinpath(@__DIR__, "..", "examples", "replay_diagnostics.jl"))
         merge(episode, (events = [(t_ns = 1_000_000_001, unit_id = 11)],)),
     )
 end
+
+@testset "Replay cutoff and input validation" begin
+    episode = (
+        version = 1,
+        duration_ns = 1_000_000_000,
+        unit_ids = [11, 42],
+        observed_unit_ids = [11, 42],
+        events = [],
+    )
+    for offset in (0, 500_000_000), excess in (0, 1)
+        sync_events = [
+            (t_ns = offset, unit_id = 11),
+            (t_ns = offset + 5_000_000 + excess, unit_id = 42),
+        ]
+        sync = replay_diagnostics(merge(episode, (events = sync_events,)))
+        @test sync.synchrony == (excess == 0 ? 1.0 : 0.0)
+
+        burst_events =
+            [(t_ns = offset + i * (20_000_000 + excess), unit_id = 11) for i = 0:2]
+        burst = replay_diagnostics(merge(episode, (events = burst_events,)))
+        @test burst.units[11].burst_count == (excess == 0 ? 1 : 0)
+        @test burst.units[11].isi_mean ≈ (20_000_000 + excess) / 1_000_000_000
+        @test burst.units[11].density ≈ 3.0
+    end
+
+    @test_throws ArgumentError replay_diagnostics(
+        merge(episode, (unit_ids = [11.0, 42.0],)),
+    )
+    @test_throws ArgumentError replay_diagnostics(
+        merge(episode, (observed_unit_ids = [11.0],)),
+    )
+    @test_throws ArgumentError replay_diagnostics(
+        merge(episode, (events = [(t_ns = 0, unit_id = 11.0)],)),
+    )
+    @test_throws ArgumentError replay_diagnostics(
+        merge(episode, (events = [(t_ns = 0, unit_id = 11, weight = "0.5")],));
+        count_only = true,
+    )
+end

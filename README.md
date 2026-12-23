@@ -271,9 +271,10 @@ The example uses its own versioned input shape. When a NeuroGenesis artifact
 is available, decode and validate its schema version first, then map its unit
 IDs and subtract the episode origin in the source's exact time representation
 before converting to integer nanoseconds. Reject non-integral conversions or
-declare their rounding policy in the replay manifest. The example converts
-relative nanoseconds to seconds, with a duration cap of 2^52 ns so adjacent
-nanoseconds remain distinguishable in Float64. A unit explicitly observed
+declare their rounding policy in the replay manifest. The example compares
+burst and synchrony gaps in nanoseconds and reports
+rates per second and ISIs in seconds. The duration cap of 2^52 ns keeps all
+integer ticks and gaps exact in the feature extractor. A unit explicitly observed
 without spikes is silent (42). Units with unavailable observations (80) are
 listed separately and excluded from population and synchrony denominators.
 Use the same observed cohort across arms, or report coverage differences
