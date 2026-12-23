@@ -2,6 +2,8 @@
 
 using SpikeStream
 
+_replay_integer(x) = x isa Integer && !(x isa Bool)
+
 function _replay_float_tolerance_ns(tolerance::AbstractFloat, duration_ns::Integer)
     iszero(tolerance) && return 0
     exponent_parts = split(string(tolerance), 'e')
@@ -26,14 +28,15 @@ Observed units without events are silent. Expected units outside the observed
 set are missing. Weighted events require an explicit count-only projection.
 """
 function replay_diagnostics(episode; count_only::Bool = false, tolerance::Real = 0.005)
-    episode.version == 1 || throw(ArgumentError("unsupported example episode version"))
+    _replay_integer(episode.version) && episode.version == 1 ||
+        throw(ArgumentError("unsupported example episode version"))
     duration_ns = episode.duration_ns
-    duration_ns isa Integer && 0 < duration_ns <= 2^52 ||
+    _replay_integer(duration_ns) && 0 < duration_ns <= 2^52 ||
         throw(ArgumentError("duration must be in 1:2^52 nanoseconds"))
 
-    all(id -> id isa Integer, episode.unit_ids) ||
+    all(_replay_integer, episode.unit_ids) ||
         throw(ArgumentError("unit ids must be integers"))
-    all(id -> id isa Integer, episode.observed_unit_ids) ||
+    all(_replay_integer, episode.observed_unit_ids) ||
         throw(ArgumentError("observed unit ids must be integers"))
     isfinite(tolerance) && tolerance >= 0 ||
         throw(ArgumentError("tolerance must be finite and nonnegative"))
@@ -50,10 +53,10 @@ function replay_diagnostics(episode; count_only::Bool = false, tolerance::Real =
     issubset(observed, expected) || throw(ArgumentError("unknown observed unit"))
     times = Dict(id => Int64[] for id in observed)
     for event in episode.events
-        event.unit_id isa Integer ||
+        _replay_integer(event.unit_id) ||
             throw(ArgumentError("event unit id must be an integer"))
         haskey(times, event.unit_id) || throw(ArgumentError("event for unobserved unit"))
-        event.t_ns isa Integer && 0 <= event.t_ns <= duration_ns ||
+        _replay_integer(event.t_ns) && 0 <= event.t_ns <= duration_ns ||
             throw(ArgumentError("event time outside episode"))
         if hasproperty(event, :weight) && !isnothing(event.weight)
             count_only || throw(ArgumentError("weighted events require count_only=true"))

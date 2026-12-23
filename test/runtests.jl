@@ -2106,6 +2106,18 @@ end
         observed_unit_ids = [11, 42],
         events = [],
     )
+    decoded = merge(episode, (unit_ids = [1], observed_unit_ids = [1]))
+    for invalid in (
+        (version = true,),
+        (duration_ns = true,),
+        (unit_ids = [true],),
+        (observed_unit_ids = [true],),
+        (events = [(t_ns = false, unit_id = 1)],),
+        (events = [(t_ns = 0, unit_id = true)],),
+    )
+        @test_throws ArgumentError replay_diagnostics(merge(decoded, invalid))
+    end
+
     for offset in (0, 500_000_000), excess in (0, 1)
         sync_events = [
             (t_ns = offset, unit_id = 11),
