@@ -2136,3 +2136,24 @@ end
         count_only = true,
     )
 end
+
+@testset "Replay tolerance conversion" begin
+    for (gap, tolerance) in (
+        (15, 15 // 1_000_000_000),
+        (1_001_000_000, 1.001),
+        (5_000_000, 0.005f0),
+        (2_000_000_000, typemax(Int)),
+        (2_000_000_000, pi),
+    )
+        episode = (
+            version = 1,
+            duration_ns = 2_000_000_001,
+            unit_ids = [11, 42],
+            observed_unit_ids = [11, 42],
+            events = [(t_ns = 0, unit_id = 11), (t_ns = gap, unit_id = 42)],
+        )
+        @test replay_diagnostics(episode; tolerance = tolerance).synchrony == 1.0
+        @test replay_diagnostics(episode; tolerance = (gap - 1) // 1_000_000_000).synchrony ==
+              0.0
+    end
+end

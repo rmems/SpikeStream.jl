@@ -24,6 +24,13 @@ function replay_diagnostics(episode; count_only::Bool = false, tolerance::Real =
         throw(ArgumentError("tolerance must be finite and nonnegative"))
 
     ns_per_second = 1_000_000_000
+    tolerance_seconds = big(tolerance)
+    if tolerance isa AbstractFloat
+        # Recover simple decimal boundaries within half a floating-point step.
+        tolerance_seconds =
+            rationalize(BigInt, tolerance_seconds; tol = BigFloat(eps(tolerance)) / 2)
+    end
+    tolerance_ns = floor(Int64, min(tolerance_seconds * ns_per_second, duration_ns))
     expected = Set(episode.unit_ids)
     observed = Set(episode.observed_unit_ids)
     issubset(observed, expected) || throw(ArgumentError("unknown observed unit"))
@@ -73,9 +80,6 @@ function replay_diagnostics(episode; count_only::Bool = false, tolerance::Real =
             t_start = 0,
             t_end = Int64(duration_ns) // ns_per_second,
         ),
-        synchrony = population_synchrony(
-            trains;
-            tolerance = min(tolerance * Float64(ns_per_second), duration_ns),
-        ),
+        synchrony = population_synchrony(trains; tolerance = tolerance_ns),
     )
 end
