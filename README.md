@@ -242,3 +242,57 @@ Licensed under either of:
 - **Apache License 2.0** ([LICENSE-APACHE](LICENSE-APACHE))
 
 at your option.
+
+## Comparing recorded spike responses
+
+SpikeStream provides spike analysis APIs: per-unit counts, rates, ISI and burst
+features, population summaries, and coincidence-based synchrony. It does not
+turn scalar GPU telemetry (memory utilization, power, temperature or clocks)
+into stimulus frames. Use axon-encoder for that contract and run candidate
+encodings through the Spikenaut replay path before comparing their responses.
+
+The [offline replay example](examples/replay_diagnostics.jl) illustrates the
+boundary for decoded **response** events. Run it from the repository root with
+Julia using `julia --project=.`:
+
+```julia
+include("examples/replay_diagnostics.jl")
+response = (
+    version = 1,
+    duration_ns = 1_000_000_000,
+    unit_ids = [11, 42, 80],
+    observed_unit_ids = [11, 42],
+    events = [(t_ns = 10_000_000, unit_id = 11)],
+)
+diagnostics = replay_diagnostics(response)
+```
+
+The example uses its own versioned input shape. When a NeuroGenesis artifact
+is available, decode and validate its schema version first, then map its unit
+IDs and subtract the episode origin in the source's exact time representation
+before converting to integer nanoseconds. Reject non-integral conversions or
+declare their rounding policy in the replay manifest. The example compares
+burst and synchrony gaps in nanoseconds and reports
+rates per second and ISIs in seconds. The duration cap of 2^52 ns keeps all
+integer ticks and gaps exact in the feature extractor. A unit explicitly observed
+without spikes is silent (42). Units with unavailable observations (80) are
+listed separately and excluded from population and synchrony denominators.
+Use the same observed cohort across arms, or report coverage differences
+alongside the metrics. Weighted events require explicit `count_only=true`,
+which counts each event once and discards its amplitude for these diagnostics.
+
+For Spikenaut A/B replay, use the same recorded session, tick schedule, trial
+boundaries, initial board state, channel map and response capture for the
+rotating-lane baseline and each candidate. Log encoding and firmware versions,
+dropped observations, and event time units. Compare raw rate, ISI, bursts and
+synchrony with fixed thresholds, starting with deterministic synthetic responses.
+If using normalized features, choose scales on training sessions only and freeze
+them for held-out sessions. Use whole sessions or lineages as split groups.
+
+For the M1 four-arm study, apply the same diagnostics to neither mechanism,
+temporal attention only, relevance routing only, and both. Keep recall and
+erroneous retention in the task outcome table and join by episode and arm ID.
+For later information-estimator studies, first specify the random variables,
+known-distribution baselines, sample-size sensitivity and held-out uncertainty
+procedure. Rate and synchrony describe activity and do not establish recall
+or retained information.
