@@ -2188,3 +2188,20 @@ end
         end
     end
 end
+
+@testset "Replay BigFloat value precision" begin
+    low = BigFloat("0.005"; precision = 2)
+    wide = BigFloat(low; precision = 256)
+    @test low == wide
+    for (gap, expected) in ((5_859_375, 1.0), (5_880_000, 0.0))
+        episode = (
+            version = 1,
+            duration_ns = 1_000_000_000,
+            unit_ids = [11, 42],
+            observed_unit_ids = [11, 42],
+            events = [(t_ns = 0, unit_id = 11), (t_ns = gap, unit_id = 42)],
+        )
+        @test replay_diagnostics(episode; tolerance = low).synchrony == expected
+        @test replay_diagnostics(episode; tolerance = wide).synchrony == expected
+    end
+end

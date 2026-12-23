@@ -43,7 +43,15 @@ function replay_diagnostics(episode; count_only::Bool = false, tolerance::Real =
 
     ns_per_second = 1_000_000_000
     # Julia prints floats as round-trippable decimals. Scale that spelling exactly.
-    tolerance_ns = if tolerance isa AbstractFloat
+    tolerance_ns = if tolerance isa BigFloat
+        if tolerance < 2.0^-32
+            0
+        elseif tolerance >= 2.0^23
+            Int64(duration_ns)
+        else
+            floor(Int64, min(Rational{BigInt}(tolerance) * ns_per_second, duration_ns))
+        end
+    elseif tolerance isa AbstractFloat
         _replay_float_tolerance_ns(tolerance, duration_ns)
     elseif tolerance isa AbstractIrrational
         setprecision(BigFloat, 256) do
