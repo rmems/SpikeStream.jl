@@ -2172,3 +2172,19 @@ end
               0.0
     end
 end
+
+@testset "Replay irrational tolerance precision" begin
+    episode = (
+        version = 1,
+        duration_ns = 4_000_000_000,
+        unit_ids = [11, 42],
+        observed_unit_ids = [11, 42],
+        events = [(t_ns = 0, unit_id = 11), (t_ns = 3_141_592_700, unit_id = 42)],
+    )
+    for bits in (24, 256)
+        setprecision(BigFloat, bits) do
+            @test replay_diagnostics(episode; tolerance = pi).synchrony == 0.0
+            @test precision(BigFloat) == bits
+        end
+    end
+end
